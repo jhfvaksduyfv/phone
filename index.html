@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Virtual iPhone – Web Simulator</title>
+  <style>
+    :root{
+      --bg: radial-gradient(1200px 800px at 10% 10%, #1d2141 0%, #0b0d16 60%, #000 100%);
+      --wall-1: linear-gradient(120deg,#0f1330 0%,#122a68 40%,#5a2ca5 80%,#0b0816 100%);
+      --wall-2: linear-gradient(120deg,#14233a 0%,#1b3f8a 40%,#7b34ff 80%,#0f0f1b 100%);
+      --text: #eaf2ff; --muted:#A9B4C8; --glass: rgba(255,255,255,.07); --glass-b: rgba(255,255,255,.16);
+      --green:#2ce37b; --blue:#46a6ff; --red:#ff5466;
+      --bez-shadow: 0 40px 120px rgba(0,0,0,.65), inset 0 0 0 1px rgba(255,255,255,.04), inset 0 0 40px rgba(255,255,255,.03);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0;background:#070a12;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,Segoe UI,Roboto,system-ui,Arial,sans-serif;color:var(--text)}
+
+    /* ===== STAGE ===== */
+    .stage{min-height:100%;display:grid;place-items:center;background:var(--bg)}
+
+    /* ===== PHONE SHELL (iPhone ratio 390x844) ===== */
+    .phone{position:relative;aspect-ratio:390/844;height:min(92vh,844px);width:auto;border-radius:44px;padding:14px;background:linear-gradient(180deg,#232632,#0c0d13);box-shadow:var(--bez-shadow)}
+    .bezel{position:relative;width:100%;height:100%;border-radius:32px;overflow:hidden;background:#000}
+
+    /* ===== STATUS BAR & NOTCH ===== */
+    .statusbar{position:absolute;top:8px;left:0;right:0;height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;font-size:12px;color:#fff9;z-index:6;pointer-events:none}
+    .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:176px;height:26px;background:#0a0b0f;border-radius:20px;box-shadow:0 2px 8px rgba(0,0,0,.5);z-index:5;pointer-events:none}
+    .pill{display:inline-block;min-width:18px;height:8px;border-radius:8px;background:linear-gradient(90deg,#7cffb8,#2ce37b)}
+
+    /* ===== HOME SCREEN ===== */
+    /* default wallpaper -> provided data URI */
+    .screen{
+      position:absolute;
+      inset:0;
+      background-image: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANwAAABUCAYAAADdQn5sAAAACXBIWXMAAAsTAAALEwEAmpwYAAABb0lEQVR4nO3QwQ0AMAzAsO3/n5mGA0w8wT7h3S3g9r4nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANw3O7c7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7e6Yebv+0fHn2v0/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4G8w9o2Q0TjMAAAAASUVORK5CYII=');
+      background-size: cover;
+      background-position: center;
+      background-repeat: no-repeat;
+    }
+
+    /* app-grid made scrollable so icons won't overflow; keeps layout tidy */
+    .app-grid{
+      position:absolute;
+      top:64px;
+      left:0;
+      right:0;
+      bottom:80px;
+      padding:14px 18px 20px 18px;
+      display:grid;
+      grid-template-columns:repeat(4,1fr);
+      gap:12px 10px;
+      align-content:start;
+      overflow:auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .icon{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;text-decoration:none;user-select:none}
+    /* reduced icon size to prevent overflow */
+    .icon-bubble{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;box-shadow:0 8px 18px rgba(0,0,0,.45);position:relative;overflow:hidden;font-weight:700;font-size:18px}
+    .icon-bubble::after{content:"";position:absolute;inset:-40% -40% auto auto;width:60%;height:60%;background:linear-gradient(180deg,rgba(255,255,255,.28),transparent 70%);transform:rotate(20deg)}
+    .icon-label{font-size:11px;color:#eef2ff;opacity:.96;text-shadow:0 1px 2px rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70px;text-align:center}
+
+    /* Dock (adjusted for smaller icons) */
+    .dock{position:absolute;left:10px;right:10px;bottom:18px;height:62px;border-radius:18px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.08));backdrop-filter:blur(16px);display:flex;gap:12px;align-items:center;justify-content:center;padding:8px 10px;border:1px solid rgba(255,255,255,.18);box-shadow:0 10px 30px rgba(0,0,0,.35)}
+    .dock .icon-bubble{width:46px;height:46px;border-radius:12px;font-size:16px}
+
+    /* Home Indicator (clickable, above everything) */
+    .home-ind{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:98px;height:4px;border-radius:4px;background:linear-gradient(90deg,#4f86ff,#b26dff);opacity:.92;z-index:20;cursor:pointer}
+
+    /* ===== APP WINDOWS ===== */
+    .app{position:absolute;inset:0;background:#0a0c12;display:none;flex-direction:column;z-index:10}
+    .app.active{display:flex}
+    .app-header{height:56px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;background:linear-gradient(180deg,#0f1220,#0a0c14);border-bottom:1px solid rgba(255,255,255,.08)}
+    .app-title{font-weight:600;font-size:15px}
+    .btn{appearance:none;border:none;background:rgba(255,255,255,.08);color:#fff;border-radius:12px;padding:8px 12px;cursor:pointer}
+    .btn:active{transform:scale(.98)}
+    .content{flex:1;overflow:auto;padding:14px;background:radial-gradient(1200px 800px at 50% 10%,rgba(255,255,255,.02),transparent 70%),#0a0c12}
+
+    /* App transitions */
+    .animate-in{animation:appIn .22s ease both}
+    .animate-out{animation:appOut .18s ease both}
+    @keyframes appIn{from{transform:scale(.96);opacity:0}to{transform:scale(1);opacity:1}}
+    @keyframes appOut{from{transform:scale(1);opacity:1}to{transform:scale(.98);opacity:0}}
+
+    /* ===== DIALER ===== */
+    .dial-display{height:68px;display:flex;align-items:center;justify-content:center;font-size:26px;letter-spacing:2px;background:var(--glass);border:1px solid var(--glass-b);border-radius:16px;margin:8px 0}
+    .dial-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+    .key{height:64px;border-radius:18px;display:grid;place-items:center;font-size:22px;background:linear-gradient(180deg,rgba(255,255,255,.1),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.15);box-shadow:0 10px 20px rgba(0,0,0,.3)}
+    .key:active{transform:scale(.98);filter:brightness(1.08)}
+    .call-btn{grid-column:span 3;height:56px;border-radius:18px;font-weight:600;background:linear-gradient(90deg,#33ff99,#2ce37b);color:#082314}
+
+    /* ===== MESSAGES ===== */
+    .chat{display:flex;flex-direction:column;gap:10px}
+    .msg{max-width:74%;padding:10px 12px;border-radius:16px;font-size:14px;line-height:1.25;box-shadow:0 6px 14px rgba(0,0,0,.25)}
+    .left{align-self:flex-start;background:#1a2030}
+    .right{align-self:flex-end;background:#224b2f}
+    .composer{display:flex;gap:8px;position:sticky;bottom:0;background:#0a0c12;padding-top:10px}
+    .composer input{flex:1;border:none;border-radius:14px;padding:12px;background:#121626;color:#fff;outline:none}
+
+    /* ===== GALLERY ===== */
+    .gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .gallery img{width:100%;border-radius:12px;height:100px;object-fit:cover}
+
+    /* ===== CLOCK ===== */
+    .clock{display:grid;place-items:center;gap:12px}
+    .time{font-size:42px;letter-spacing:1px}
+    .sub{opacity:.7}
+
+    /* ===== CAMERA ===== */
+    .camera-wrap{display:grid;place-items:center}
+    video,canvas{width:100%;border-radius:18px;background:#000}
+
+    /* ===== SETTINGS ===== */
+    .row{display:flex;align-items:center;justify-content:space-between;padding:12px 10px;background:#0f1220;border-radius:14px;margin:8px 0;border:1px solid rgba(255,255,255,.08)}
+    .switch{position:relative;width:50px;height:28px;background:#2a2f45;border-radius:20px;cursor:pointer}
+    .knob{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:.2s}
+    .switch.active{background:#3bd16b}
+    .switch.active .knob{left:25px}
+
+    /* ===== MINI BROWSER ===== */
+    .browser-bar{display:flex;gap:8px;margin-bottom:8px}
+    .browser-bar input{flex:1;padding:10px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.14);background:#0f1220;color:#fff}
+    iframe{width:100%;height:520px;border:none;border-radius:16px;background:#0d0f18}
+
+    /* ICON COLORS */
+    .i-phone{background:linear-gradient(180deg,#27e77c,#0db45b)}
+    .i-camera{background:linear-gradient(180deg,#6ee7ff,#2b9aff)}
+    .i-messages{background:linear-gradient(180deg,#77ff9b,#2be67a)}
+    .i-photos{background:linear-gradient(180deg,#ffb86b,#ff6b9e)}
+    .i-clock{background:linear-gradient(180deg,#222,#111)}
+    .i-music{background:linear-gradient(180deg,#ff6b6b,#ff9152)}
+    .i-settings{background:linear-gradient(180deg,#bdbdbd,#8f8f8f)}
+    .i-browser{background:linear-gradient(180deg,#6b9dff,#9b6bff)}
+    .i-nfx{background:linear-gradient(180deg,#ff9a3c,#ff5e6b)}
+    @media (max-height:700px){ iframe{height:48vh} }
+  </style>
+</head>
+<body>
+  <div class="stage">
+    <div class="phone" id="phone">
+      <div class="bezel">
+        <div class="notch"></div>
+        <div class="statusbar">
+          <div><span id="sb-time">9:41</span></div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <span>5G</span><span class="pill"></span><span>🔋 82%</span>
+          </div>
+        </div>
+
+        <!-- HOME SCREEN -->
+        <div class="screen" id="home">
+          <div class="app-grid" id="appGrid">
+            <a class="icon" data-app="dialer"><div class="icon-bubble i-phone">📞</div><div class="icon-label">Phone</div></a>
+            <a class="icon" data-app="camera"><div class="icon-bubble i-camera">📷</div><div class="icon-label">Camera</div></a>
+            <a class="icon" data-app="messages"><div class="icon-bubble i-messages">💬</div><div class="icon-label">Messages</div></a>
+            <a class="icon" data-app="photos"><div class="icon-bubble i-photos">🖼️</div><div class="icon-label">Gallery</div></a>
+            <a class="icon" data-app="clock"><div class="icon-bubble i-clock">⏰</div><div class="icon-label">Clock</div></a>
+            <a class="icon" data-app="music"><div class="icon-bubble i-music">🎵</div><div class="icon-label">Music</div></a>
+            <a class="icon" data-app="settings"><div class="icon-bubble i-settings">⚙️</div><div class="icon-label">Settings</div></a>
+            <a class="icon" data-app="browser"><div class="icon-bubble i-browser">🌐</div><div class="icon-label">Browser</div></a>
+
+            <!-- NEW APP: NFX -->
+            <a class="icon" data-app="nfx"><div class="icon-bubble i-nfx">NFX</div><div class="icon-label">NFX</div></a>
+          </div>
+          <div class="dock">
+            <a class="icon" data-app="dialer"><div class="icon-bubble i-phone">📞</div></a>
+            <a class="icon" data-app="messages"><div class="icon-bubble i-messages">💬</div></a>
+            <a class="icon" data-app="camera"><div class="icon-bubble i-camera">📷</div></a>
+            <a class="icon" data-app="browser"><div class="icon-bubble i-browser">🌐</div></a>
+          </div>
+          <div class="home-ind" id="homeBar"></div>
+        </div>
+
+        <!-- ===== APPS ===== -->
+        <!-- DIALER -->
+        <section class="app" id="app-dialer" role="region" aria-label="Dialer">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Phone</div>
+            <span style="opacity:.6">•••</span>
+          </div>
+          <div class="content">
+            <div class="dial-display" id="dial-display"></div>
+            <div class="dial-grid">
+              <button class="key">1</button><button class="key">2</button><button class="key">3</button>
+              <button class="key">4</button><button class="key">5</button><button class="key">6</button>
+              <button class="key">7</button><button class="key">8</button><button class="key">9</button>
+              <button class="key">*</button><button class="key">0</button><button class="key">#</button>
+              <a id="callBtn" class="key call-btn" href="#">Call</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- MESSAGES -->
+        <section class="app" id="app-messages" role="region" aria-label="Messages">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Messages</div>
+            <button class="btn" id="newThread">＋</button>
+          </div>
+          <div class="content">
+            <div id="chat" class="chat"></div>
+            <div class="composer">
+              <input id="msgInput" placeholder="iMessage" maxlength="200"/>
+              <button class="btn" id="sendBtn">Send</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- GALLERY -->
+        <section class="app" id="app-photos" role="region" aria-label="Gallery">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Photos</div>
+            <label class="btn" for="up">Upload</label>
+            <input id="up" type="file" accept="image/*" hidden>
+          </div>
+          <div class="content"><div id="gallery" class="gallery"></div></div>
+        </section>
+
+        <!-- CLOCK -->
+        <section class="app" id="app-clock" role="region" aria-label="Clock">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Clock</div>
+            <span style="opacity:.6">⏱</span>
+          </div>
+          <div class="content clock">
+            <div class="time" id="timeNow">00:00</div>
+            <div class="sub" id="dateNow">—</div>
+            <div style="display:flex;gap:8px"><button class="btn" id="startSw">Start</button><button class="btn" id="stopSw">Stop</button><button class="btn" id="resetSw">Reset</button></div>
+            <div class="sub" id="swTime">00:00.0</div>
+          </div>
+        </section>
+
+        <!-- MUSIC -->
+        <section class="app" id="app-music" role="region" aria-label="Music">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Music</div>
+            <span style="opacity:.6">♪</span>
+          </div>
+          <div class="content">
+            <audio id="player" controls style="width:100%">
+              <source src="data:audio/mp3;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQAA" type="audio/mpeg">
+            </audio>
+            <p class="sub">Tip: Apni MP3 file yahan drag & drop karo.</p>
+          </div>
+        </section>
+
+        <!-- CAMERA -->
+        <section class="app" id="app-camera" role="region" aria-label="Camera">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Camera</div>
+            <button class="btn" id="snap">Snap</button>
+          </div>
+          <div class="content camera-wrap">
+            <video id="video" playsinline autoplay muted></video>
+            <canvas id="photo" style="display:none"></canvas>
+            <p class="sub" id="camHint">If blocked, allow camera permission. HTTPS/localhost required.</p>
+          </div>
+        </section>
+
+        <!-- SETTINGS -->
+        <section class="app" id="app-settings" role="region" aria-label="Settings">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Settings</div>
+            <span style="opacity:.6">⚙</span>
+          </div>
+          <div class="content">
+            <div class="row"><div>Dark Mode</div><div class="switch" id="darkSwitch"><div class="knob"></div></div></div>
+            <div class="row"><div>Wallpaper</div><div style="display:flex;gap:8px"><button class="btn" data-wall="1">Cosmic</button><button class="btn" data-wall="2">Royal</button><button class="btn" data-wall="3">Sunset</button></div></div>
+            <div class="row"><div>Vibrate on tap</div><div class="switch" id="vibSwitch"><div class="knob"></div></div></div>
+            <p class="sub">Settings are saved locally.</p>
+          </div>
+        </section>
+
+        <!-- MINI BROWSER -->
+        <section class="app" id="app-browser" role="region" aria-label="Browser">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">Mini Browser</div>
+            <span style="opacity:.6">🔒</span>
+          </div>
+          <div class="content">
+            <div class="browser-bar"><input id="url" placeholder="Enter URL (https://example.com)"/><button class="btn" id="go">Go</button></div>
+            <iframe id="webview" srcdoc="<html><body style='background:#0b0d17;color:#eaf2ff;font-family:system-ui;padding:16px'><h2>Welcome</h2><p>This is a safe, sandboxed mini browser. Some sites block embedding.</p></body></html>"></iframe>
+          </div>
+        </section>
+
+        <!-- NEW APP: NFX window -->
+        <section class="app" id="app-nfx" role="region" aria-label="NFX">
+          <div class="app-header">
+            <button class="btn" data-home>◁ Home</button>
+            <div class="app-title">NFX</div>
+            <span style="opacity:.6">★</span>
+          </div>
+          <div class="content" style="display:grid;place-items:center">
+            <div style="font-family:monospace;font-size:20px;color:var(--text);letter-spacing:1px">NFX&gt;world</div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (q, r=document)=> r.querySelector(q); const $$ = (q, r=document)=> Array.from(r.querySelectorAll(q));
+
+    const home = $('#home');
+    const apps = {
+      dialer:$('#app-dialer'),
+      messages:$('#app-messages'),
+      photos:$('#app-photos'),
+      clock:$('#app-clock'),
+      music:$('#app-music'),
+      camera:$('#app-camera'),
+      settings:$('#app-settings'),
+      browser:$('#app-browser'),
+      nfx:$('#app-nfx')
+    };
+
+    // Status time
+    const sb = $('#sb-time');
+    const upd = ()=>{ const d=new Date(); sb.textContent = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; };
+    upd(); setInterval(upd,15000);
+
+    // Open / Close apps with animation
+    function openApp(name){
+      if(!apps[name]) return;
+      home.style.display='none';
+      Object.values(apps).forEach(a=>{ a.classList.remove('active','animate-in','animate-out'); a.style.display='none' });
+      const el = apps[name];
+      el.style.display='flex';
+      requestAnimationFrame(()=> el.classList.add('active','animate-in'));
+      if(localStorage.getItem('vibrate')==='1' && navigator.vibrate) navigator.vibrate(8);
+      if(name==='camera') startCam();
+    }
+    function goHome(){
+      Object.values(apps).forEach(a=>{
+        a.classList.remove('animate-in');
+        a.classList.add('animate-out');
+        setTimeout(()=>{ a.style.display='none'; a.classList.remove('animate-out','active') },160);
+      });
+      home.style.display='block';
+      stopCam();
+      if(localStorage.getItem('vibrate')==='1' && navigator.vibrate) navigator.vibrate(6);
+    }
+
+    $$('.icon').forEach(i=> i.addEventListener('click', ()=> openApp(i.dataset.app)));
+    $$('[data-home]').forEach(b=> b.addEventListener('click', goHome));
+    $('#homeBar').addEventListener('click', goHome);
+    window.addEventListener('keydown', e=>{ if(e.key==='Escape') goHome() });
+
+    // ===== DIALER =====
+    const dialDisp = $('#dial-display');
+    $$('#app-dialer .key').forEach(k=>{ if(k.id==='callBtn') return; k.addEventListener('click', ()=> dialDisp.textContent += k.textContent.trim())});
+    $('#callBtn').addEventListener('click', e=>{
+      const n=dialDisp.textContent.trim();
+      if(!n){ e.preventDefault(); alert('Enter a number'); return; }
+      e.currentTarget.href=`tel:${n}`;
+    });
+
+    // ===== MESSAGES =====
+    const chat = $('#chat'); const msgInput=$('#msgInput'); const sendBtn=$('#sendBtn'); const newThread=$('#newThread');
+    const MSG_KEY='virtualPhone_chat_v2';
+    function renderChat(){ chat.innerHTML=''; const items=JSON.parse(localStorage.getItem(MSG_KEY)||'[]'); items.forEach(m=>{ const div=document.createElement('div'); div.className='msg '+(m.side==='r'?'right':'left'); div.textContent=m.text; chat.appendChild(div); }); chat.scrollTop=chat.scrollHeight; }
+    function addMsg(text, side='r'){ const items=JSON.parse(localStorage.getItem(MSG_KEY)||'[]'); items.push({text,side}); localStorage.setItem(MSG_KEY,JSON.stringify(items)); renderChat(); }
+    sendBtn.addEventListener('click', ()=>{ const t=msgInput.value.trim(); if(!t) return; addMsg(t,'r'); msgInput.value=''; setTimeout(()=> addMsg('Got it ✅','l'),500); });
+    msgInput.addEventListener('keydown', e=>{ if(e.key==='Enter') sendBtn.click() });
+    newThread.addEventListener('click', ()=>{ const who=prompt('New message to: (name)'); if(!who) return; addMsg(`New chat with ${who}`,'l'); });
+    renderChat();
+
+    // ===== GALLERY =====
+    const gallery=$('#gallery'); const up=$('#up'); const GAL_KEY='virtualPhone_gallery_v2';
+    function renderGallery(){ gallery.innerHTML=''; const items=JSON.parse(localStorage.getItem(GAL_KEY)||'[]'); items.forEach(src=>{ const img=document.createElement('img'); img.src=src; gallery.appendChild(img); }); }
+    up.addEventListener('change', async e=>{ const f=e.target.files[0]; if(!f) return; const url=await fileToDataURL(f); const items=JSON.parse(localStorage.getItem(GAL_KEY)||'[]'); items.unshift(url); localStorage.setItem(GAL_KEY,JSON.stringify(items)); renderGallery(); });
+    function fileToDataURL(file){ return new Promise(res=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.readAsDataURL(file); }) }
+    renderGallery();
+
+    // ===== CLOCK =====
+    const timeNow=$('#timeNow'); const dateNow=$('#dateNow');
+    function tick(){ const d=new Date(); timeNow.textContent=d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}); dateNow.textContent=d.toLocaleDateString([], {weekday:'long', month:'long', day:'numeric'}); }
+    setInterval(tick,250); tick();
+    let sw=0, swTimer=null; const swLbl=$('#swTime');
+    const fmt=ms=>{ const s=Math.floor(ms/1000); const m=Math.floor(s/60); const rem=s%60; const dms=Math.floor((ms%1000)/100); return `${String(m).padStart(2,'0')}:${String(rem).padStart(2,'0')}.${dms}`};
+    $('#startSw').addEventListener('click',()=>{ if(swTimer) return; const st=performance.now()-sw; swTimer=setInterval(()=>{ sw=performance.now()-st; swLbl.textContent=fmt(sw); },100)});
+    $('#stopSw').addEventListener('click',()=>{ clearInterval(swTimer); swTimer=null; });
+    $('#resetSw').addEventListener('click',()=>{ sw=0; swLbl.textContent=fmt(sw); });
+
+    // ===== MUSIC =====
+    const player=$('#player'); apps.music.addEventListener('dragover', e=>e.preventDefault()); apps.music.addEventListener('drop', e=>{ e.preventDefault(); const f=e.dataTransfer.files[0]; if(f && f.type.startsWith('audio/')){ player.src=URL.createObjectURL(f); player.play(); }});
+
+    // ===== CAMERA =====
+    const video=$('#video'); const canvas=$('#photo'); const snap=$('#snap'); let camStream=null;
+    async function startCam(){ try{ if(camStream) return; camStream=await navigator.mediaDevices.getUserMedia({video:true,audio:false}); video.srcObject=camStream; }catch(e){ $('#camHint').textContent='Camera not available: permission or HTTPS required.' } }
+    function stopCam(){ if(!camStream) return; camStream.getTracks().forEach(t=>t.stop()); camStream=null; }
+    snap.addEventListener('click', ()=>{ if(!video.videoWidth){alert('Camera not ready');return;} canvas.width=video.videoWidth; canvas.height=video.videoHeight; const ctx=canvas.getContext('2d'); ctx.drawImage(video,0,0); canvas.style.display='block'; const url=canvas.toDataURL('image/png'); const items=JSON.parse(localStorage.getItem(GAL_KEY)||'[]'); items.unshift(url); localStorage.setItem(GAL_KEY,JSON.stringify(items)); renderGallery(); alert('Photo saved to Gallery'); });
+
+    // ===== SETTINGS =====
+    const darkSwitch=$('#darkSwitch'); const vibSwitch=$('#vibSwitch');
+    function applyTheme(){ const dark=localStorage.getItem('dark')==='1'; document.body.style.background = dark? '#05070c' : '#0b0d14'; }
+    function applyWall(){
+      const w=localStorage.getItem('wallpaper')||'1';
+      const s=$('.screen');
+      if(w==='1'){
+        // provided image (same data URI used above)
+        s.style.backgroundImage = "url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAANwAAABUCAYAAADdQn5sAAAACXBIWXMAAAsTAAALEwEAmpwYAAABb0lEQVR4nO3QwQ0AMAzAsO3/n5mGA0w8wT7h3S3g9r4nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAANw3O7c7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7u7e6Yebv+0fHn2v0/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v3/7b9n2v4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4G8w9o2Q0TjMAAAAASUVORK5CYII=')";
+        s.style.backgroundSize = 'cover';
+        s.style.backgroundPosition = 'center';
+      } else if(w==='2'){
+        s.style.backgroundImage = '';
+        s.style.background = 'var(--wall-2)';
+      } else {
+        s.style.backgroundImage = '';
+        s.style.background = 'linear-gradient(120deg,#34111a,#b24a34 40%,#f4a24e 80%,#0b0b12)';
+      }
+    }
+    function applySwitches(){ darkSwitch.classList.toggle('active', localStorage.getItem('dark')==='1'); vibSwitch.classList.toggle('active', localStorage.getItem('vibrate')==='1'); }
+    darkSwitch.addEventListener('click', ()=>{ const n=localStorage.getItem('dark')==='1'?'0':'1'; localStorage.setItem('dark',n); applyTheme(); applySwitches(); });
+    vibSwitch.addEventListener('click', ()=>{ const n=localStorage.getItem('vibrate')==='1'?'0':'1'; localStorage.setItem('vibrate',n); applySwitches(); if(n==='1' && navigator.vibrate) navigator.vibrate(10); });
+    $$('[data-wall]').forEach(b=> b.addEventListener('click', ()=>{ localStorage.setItem('wallpaper', b.dataset.wall); applyWall(); }));
+    if(localStorage.getItem('dark')===null) localStorage.setItem('dark','1');
+    if(localStorage.getItem('vibrate')===null) localStorage.setItem('vibrate','0');
+    if(localStorage.getItem('wallpaper')===null) localStorage.setItem('wallpaper','1');
+    applyTheme(); applyWall(); applySwitches();
+
+    // Optional: if user resizes / changes orientation, ensure grid remains scrollable and tidy
+    window.addEventListener('resize', ()=> { /* nothing required right now, but placeholder */ });
+
+  </script>
+</body>
+</html>
